@@ -60,8 +60,14 @@ SQL: SELECT ticket_team AS equipo, COUNT(*) AS tickets_resueltos,
        ROUND(AVG(ticket_resolucion_horas),1) AS horas_promedio,
        ROUND(QUANTILE_CONT(ticket_resolucion_horas,0.5),1) AS horas_mediana
      FROM autodiagnosticos
-     WHERE ticket_stage='Solved' AND ticket_resolucion_horas IS NOT NULL
+     WHERE ticket_stage='Cerrado' AND ticket_resolucion_horas IS NOT NULL
      GROUP BY ticket_team ORDER BY horas_promedio ASC
+
+P: ¿Cuántos autodiagnósticos dijeron que crearían ticket y no lo crearon?
+SQL: SELECT strftime(started_at,'%Y-%m-%d') AS dia, COUNT(*) AS sin_ticket
+     FROM autodiagnosticos
+     WHERE ticket_verificacion='Sin ticket en Redmine'
+     GROUP BY 1 ORDER BY 1 DESC
 
 P: ¿Cuántos autodiagnósticos hubo mes a mes?
 SQL: SELECT strftime(started_at,'%Y-%m') AS mes, COUNT(*) AS total
@@ -137,13 +143,28 @@ PISTAS_COLUMNAS = {
     "duracion_min": "cuánto duró el proceso, en minutos.",
     "failure_reason": "causa técnica por la que falló el autodiagnóstico.",
     "failed_step": "paso del flujo donde falló.",
-    "odoo_ticket_id": "id del ticket (si el proceso escaló).",
-    "ticket_ref": "referencia/número del ticket.",
-    "ticket_name": "nombre del ticket.",
-    "ticket_stage": "ESTADO del ticket: 'New'=abierto, 'In Progress'=en gestión, "
-                    "'Solved'=resuelto. Úsalo para saber si un ticket está resuelto.",
-    "ticket_team": "equipo/área que atiende el ticket (ej. NOC, Instalaciones y "
-                   "Mantenimiento, Customer Experience (CX), Planta externa).",
+    "ticket_ref": "número del ticket en Redmine (ej. AUT0009546). AUT = ticket "
+                  "creado por el autodiagnóstico; INC/IMS/LOS/TRS = caso que ya "
+                  "existía y por el que el autodiagnóstico se bloqueó.",
+    "ticket_name": "asunto del ticket.",
+    "ticket_stage": "ESTADO del ticket en Redmine: 'Nuevo' y 'En curso' = abierto; "
+                    "'Cerrado' = resuelto; 'Cancelado' = se anuló sin resolver. "
+                    "Úsalo para saber si un ticket está resuelto.",
+    "ticket_verificacion": "SOLO para final_outcome='TICKET_CREATED': si el ticket "
+                           "de verdad existe. 'Ticket creado'; 'Sin ticket en "
+                           "Redmine' = el autodiagnóstico le dijo al cliente que "
+                           "se creó ticket pero no existe (casos en el limbo); "
+                           "'Por confirmar' = muy reciente, Redmine aún no se "
+                           "actualiza; 'Ticket en Odoo (no verificable)' = antes "
+                           "del 21-sep-2026, cuando los tickets iban a Odoo.",
+    "redmine_issue_id": "número del ticket que el autodiagnóstico dice haber creado "
+                        "(muchas veces viene vacío aunque el ticket exista; para "
+                        "saber si hay ticket usar ticket_ref o ticket_verificacion).",
+    "ticket_ref_contexto": "ticket que ya existía y por el que se bloqueó el "
+                           "autodiagnóstico.",
+    "ticket_team": "equipo/área del ticket (el de cierre si ya cerró; si no, el de "
+                   "soporte). Ej. NOC, Instalaciones y Mantenimiento, Customer "
+                   "Experience (CX), Planta externa.",
     "ticket_type": "tipo/categoría del ticket.",
     "ticket_opening_reason": "motivo de apertura del ticket.",
     "ticket_close_reason": "motivo de cierre del ticket.",

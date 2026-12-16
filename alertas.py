@@ -313,7 +313,8 @@ def _plan_b() -> pd.DataFrame:
     guardada de siempre, refrescada. Avisa con más atraso, pero avisa."""
     print("  >>> No pude leer en vivo. Uso la consulta guardada (con más atraso).")
     return redash.obtener_datos(
-        refrescar=_texto("ALERTA_REFRESCAR_REDASH", "1") == "1", timeout_seg=240)
+        refrescar=_texto("ALERTA_REFRESCAR_REDASH", "1") == "1", timeout_seg=240,
+        con_tickets=False)
 
 
 def datos_para_vigilar() -> tuple[pd.DataFrame, bool]:
@@ -1141,7 +1142,7 @@ def main(argv=None) -> int:
         # Reproducir una hora concreta puede ser de hace meses, y eso solo lo
         # tiene la consulta guardada (todo el histórico). Basta su caché.
         print("Trayendo el histórico de Redash (resultado en caché)…")
-        df, completo = redash.obtener_datos(refrescar=False, timeout_seg=240), True
+        df, completo = redash.obtener_datos(refrescar=False, timeout_seg=240, con_tickets=False), True
     else:
         df, completo = datos_para_vigilar()
     serie = analisis.fechas_validas(df, COL_FECHA)

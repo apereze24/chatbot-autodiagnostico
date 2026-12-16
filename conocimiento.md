@@ -47,6 +47,7 @@ usar. Es la tabla que desambigua los nombres técnicos.
 | canal, origen, "por dónde entró" | `source` |
 | ciudad, zona, dónde | `nombre_ciudad` |
 | estado del ticket, si ya se resolvió | `ticket_stage` |
+| casos que dijeron "se creó ticket" pero no tienen ticket (limbo) | `ticket_verificacion` |
 | área, equipo responsable, quién lo atendió | `ticket_team` |
 | cuánto tardó en resolverse | `ticket_resolucion_horas` |
 | cuánto duró el autodiagnóstico | `duration_seconds` / `duracion_min` |
@@ -76,8 +77,20 @@ autodiagnósticos anteriores lo tienen vacío. Al analizarlo, excluir los vacío
 
 ## El ticket (cuando el autodiagnóstico escala)
 
-- `ticket_stage` — estado: `New` (abierto), `In Progress` (en gestión),
-  `Solved` (resuelto).
+Los tickets viven en **Redmine** desde el 21 de septiembre de 2026 (antes, en
+Odoo, que ya no está conectado). El número tiene la forma `AUT0009546`: los
+**AUT** los crea el autodiagnóstico; los `INC`, `IMS`, `LOS`, `TRS`… son casos
+que el cliente ya tenía abiertos y por los que el autodiagnóstico se bloqueó.
+
+- `ticket_ref` — número del ticket.
+- `ticket_stage` — estado: `Nuevo` y `En curso` (abierto), `Cerrado`
+  (resuelto), `Cancelado` (se anuló sin resolver).
+- `ticket_verificacion` — **solo para `final_outcome = 'TICKET_CREATED'`**:
+  - `Ticket creado`: el ticket existe en Redmine.
+  - `Sin ticket en Redmine`: al cliente se le dijo que se creó un ticket, pero
+    no existe. **Son los casos "en el limbo"**: nadie los va a atender.
+  - `Por confirmar`: muy recientes; Redmine todavía no se ha actualizado.
+  - `Ticket en Odoo (no verificable)`: anteriores al 21-sep-2026.
 - `ticket_team` — equipo que lo atiende: `NOC`, `Instalaciones y Mantenimiento`
   (equivale a OPS / operaciones de campo), `Customer Experience (CX)`,
   `Planta externa`, `NET Operations`.
@@ -176,8 +189,9 @@ Orden típico del flujo: `initializing` → `check_credit` →
 - **Resolución autónoma** = el autodiagnóstico resolvió sin generar ticket
   (`final_outcome = 'ALL_OK'`, o `status = 'finished'` sin ticket asociado).
 - **Tiempo de resolución del ticket** = usar `ticket_resolucion_horas`,
-  considerando SOLO tickets con `ticket_stage = 'Solved'` (los no resueltos
-  distorsionan el promedio).
+  considerando SOLO tickets con `ticket_stage = 'Cerrado'` (los abiertos no
+  tienen cierre y los cancelados no se resolvieron).
+- **Casos en el limbo** = `ticket_verificacion = 'Sin ticket en Redmine'`.
 - **Duración del proceso** = `duration_seconds` (o `duracion_min` en minutos).
 
 ## Reglas de análisis

@@ -6,9 +6,36 @@ proceso de **Autodiagnóstico** (diagnóstico del módem wifi del cliente) con c
 y gráficos. Usuario (aperez@fibrazo.com) **no técnico** → explicar simple, paso a paso.
 
 ## Cómo funciona (arquitectura actual)
-1. **Fuente de datos: Redash.** Una consulta ya construida en Redash arma la tabla
-   consolidada del autodiagnóstico. El chatbot la trae vía la **API de Redash**
-   (`redash.py`), con botón **"Actualizar"** para refrescar bajo demanda.
+1. **Fuente de datos: Redash, dos consultas guardadas** que `redash.py` cruza
+   en Python (están en bases distintas). Botón **"Actualizar"** las refresca.
+   - **898 "Autodiagnóstico"** (etlhub; SQL en `queries/autodiagnostico_898.sql`).
+     Lee las tablas **en vivo** `sysbrazo.*`. Antes leía la vista materializada
+     `analytics.v_auto_diagnostic_full`, cuyo refresco (del equipo de data) se
+     detuvo el 15-dic-2026 y dejó el chatbot un día atrás aunque se pulsara
+     Actualizar. En vivo tarda ~26 s y trae el dato al minuto. Programada cada hora.
+   - **1288 "Autodiagnóstico · tickets Redmine"** (Datazo Analytics, Redshift,
+     esquema `silver_redmine_public`; SQL en `queries/tickets_redmine.sql`;
+     se puede cambiar con `REDASH_QUERY_ID_TICKETS`). Un ticket por fila, todos
+     los proyectos desde nov-2025. Estructura de las tablas en
+     `Manual de tablas botmaker/redmine_silver_tablas.md`.
+   - **Cruce (`_cruzar_tickets`)**: 1) `redmine_issue_id` (ticket AUT que creó el
+     autodiagnóstico); 2) `ticket_ref_contexto` (caso abierto por el que se
+     bloqueó, de cualquier proyecto); 3) solo para `TICKET_CREATED` sin número:
+     ticket AUT del mismo cliente (sysbrazo id = cf 135, o gaiia = cf 134) creado
+     entre −30 min y +24 h. El 3 hace falta: ~2/3 de los tickets SÍ se crean pero
+     el número no queda guardado en el run. El ticket aparece ~1,4 min después.
+   - **Fechas de Redmine: UTC igual que sysbrazo, sin desfase.** (Se creyó ver
+     +5 h y era un error de análisis: las fechas de los runs ya venían
+     normalizadas a hora local.)
+   - `ticket_verificacion` (solo `TICKET_CREATED`): Ticket creado / **Sin ticket
+     en Redmine** (= "limbo": se le dijo al cliente que había ticket y no existe)
+     / Por confirmar (más nuevo que el último ticket que llegó a la copia) /
+     Ticket en Odoo (no verificable) (antes de `INICIO_REDMINE` = 21-sep-2026,
+     cuando los tickets iban a Odoo).
+   - Medido 16-dic-2026: 146 casos en el limbo en 21 días (~7/día), casi todos
+     portal y con falla `CPE_GPON_POWER_LOW` / `CPE_OFFLINE`. Es un fallo del
+     sistema del autodiagnóstico (no crea el ticket), no de la app.
+   - La alerta llama `obtener_datos(con_tickets=False)`: no necesita Redmine.
    Respaldo: si Redash no está configurado, usa `autodiagnosticos.xlsx` (ejemplo).
 2. **Cerebro IA (`ai_analyst.py`, text-to-SQL):** la IA lee el esquema real del
    DataFrame (columnas/valores detectados dinámicamente), traduce la pregunta a
@@ -180,7 +207,10 @@ de las 6 p.m. aparecía a las 11 p.m. Se puede ajustar con `HORAS_UTC_A_LOCAL`.
 
 ## Configuración (`.env` local / Secrets en Streamlit Cloud)
 - IA: `GEMINI_API_KEY` (o `ANTHROPIC_API_KEY`). Opcional `GEMINI_MODEL` / `LLM_PROVIDER`.
-- Redash: `REDASH_URL`, `REDASH_QUERY_ID`, `REDASH_API_KEY`.
+- Redash: `REDASH_URL`, `REDASH_QUERY_ID`, `REDASH_API_KEY` (de usuario: la app
+  y la alerta corren consultas en etlhub y Redshift). Opcional
+  `REDASH_QUERY_ID_TICKETS` (por defecto 1288). Si data rota las llaves, hay que
+  cambiarla en `.env`, Secrets de Streamlit y secret de GitHub.
 - Nunca poner claves en el código ni en el chat. `.env` está en `.gitignore`.
 
 ## Filtros del chatbot (barra lateral)
@@ -204,9 +234,11 @@ Ciudad. Botón "Actualizar". Se detectan por nombre de columna automáticamente
 - Resultado del proceso (status del run): finished→Completado, failed→Fallido,
   canceled→Escalado (=generó ticket). Estados ampliados en el tablero real:
   Creado, En curso, Demorado, Finalizado, Fallido, Cancelado, Pausado, Error.
-- Si escala, el ticket vive en Odoo/`sysbrazo.odoo_tickets`: `stage` (Solved=
-  resuelto), `team` (área: NOC, Instalaciones y Mantenimiento=OPS, NET Operations
-  es distinto a NOC), `create_date`/`close_date`, `close_hours` (tiempo resolución).
+- Si escala, el ticket vive en **Redmine** desde el 21-sep-2026 (antes en Odoo,
+  ya no conectado). Proyecto `AUT` = tickets del autodiagnóstico. Estados:
+  Nuevo / En curso / Cerrado (resuelto) / Cancelado. Equipo: NOC, Instalaciones y
+  Mantenimiento (=OPS), Customer Experience (CX), Planta externa. NET Operations
+  es distinto a NOC.
 - Pendiente que definirá la consulta de Redash: para runs fallidos/escalados,
   reflejar si pasó a ticket, qué pasó, cuánto tardó en resolverse y qué equipo lo
   gestionó.
