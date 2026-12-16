@@ -171,6 +171,12 @@ y gráficos. Usuario (aperez@fibrazo.com) **no técnico** → explicar simple, p
      el refresco.
    - Si el dato viene con más de `ALERTA_MAX_ATRASO_HORAS` (6) de atraso, no
      envía: sería avisar de algo ya pasado.
+   - **Vigilancia de frescura (`vigilar_frescura`)**: avisa UNA vez al empezar y
+     otra al normalizarse (memoria `frescura_avisados`). (a) Sin autodiagnósticos
+     nuevos >2 h entre 6 y 22 h (p99 diurno de huecos = 22 min; de noche no se
+     vigila). (b) Copia de Redmine (silver) sin tickets nuevos >4 h entre 7 y 20 h,
+     consultada a Redshift cada 15 min; si se atrasa, el "limbo" se infla en
+     falso. Solo corre con la lectura en vivo, no con el plan B.
    - **Regla de mensajes: un aviso por hora con pico + un resumen al cierre.**
      La hora con pico se avisa UNA vez, al detectarse. Cuando termina (3 min de
      margen), sale UN mensaje de cierre con el total final de la hora, y nada

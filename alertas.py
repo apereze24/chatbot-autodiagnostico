@@ -405,11 +405,129 @@ def avisadas_de(estado: dict) -> set[str]:
 def estado_guardar(avisadas: set[str], cerradas: set[str]) -> None:
     """Guarda las horas ya avisadas y las ya resumidas al cierre."""
     try:
-        datos = {"avisadas": sorted(avisadas)[-MAXIMO_RECORDADAS:],
-                 "cerradas": sorted(cerradas)[-MAXIMO_RECORDADAS:]}
+        datos = estado_leer()  # conserva lo demás (p. ej. la vigilancia de frescura)
+        datos.update({"avisadas": sorted(avisadas)[-MAXIMO_RECORDADAS:],
+                      "cerradas": sorted(cerradas)[-MAXIMO_RECORDADAS:]})
         ARCHIVO_ESTADO.write_text(json.dumps(datos), encoding="utf-8")
     except Exception as e:  # en el peor caso se repite un aviso, no se pierde
         print(f"  (no pude guardar el registro de avisos: {e})")
+
+
+# --- Frescura de los datos ----------------------------------------------------
+# Avisa cuando los datos dejan de llegar, una vez al empezar el problema y otra
+# al normalizarse. Umbrales medidos sobre 60 días (dic-2026):
+#  - Autodiagnósticos: entre 6 y 22 h el hueco p99 es 22 min (máximo 227). De
+#    noche huecos de 2-5 h son normales, así que de noche no se vigila.
+#  - Copia de Redmine (silver): entre 7 y 20 h el hueco p99 entre tickets es
+#    32 min. Si se atrasa, los casos "en el limbo" se inflan con falsos.
+FRESCURA_AUTODX = dt.timedelta(hours=2)
+FRESCURA_REDMINE = dt.timedelta(hours=4)
+CADA_CUANTO_REDMINE = dt.timedelta(minutes=15)  # la consulta a Redshift no va cada 2 min
+
+PROBLEMAS = {
+    "autodx": ("Ningún autodiagnóstico nuevo en {h}",
+               "No ha llegado ningún autodiagnóstico desde las {ult} ({h}). En "
+               "horario diurno eso no es normal: o el sistema de autodiagnóstico "
+               "dejó de funcionar, o la base de datos dejó de recibir los registros. "
+               "Mientras dure, la alerta de picos no puede ver nada."),
+    "redmine": ("La copia de Redmine lleva {h} sin actualizarse",
+                "La copia de los tickets de Redmine (Redshift, equipo de data) no "
+                "recibe tickets nuevos desde las {ult} ({h}). Mientras dure, el "
+                "chatbot no ve los tickets recientes y cuenta como 'Sin ticket en "
+                "Redmine' casos que sí lo tienen."),
+}
+
+
+def _horas_txt(delta: dt.timedelta) -> str:
+    m = int(delta.total_seconds() // 60)
+    return f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"
+
+
+def _problemas_de_frescura(serie: pd.Series, estado: dict) -> dict:
+    """Devuelve {problema: hora_del_último_dato} de lo que está atrasado ahora."""
+    ahora = _ahora_local()
+    encontrados = {}
+    ult = serie.max()
+    if 6 <= ahora.hour < 22 and ahora - ult.to_pydatetime() > FRESCURA_AUTODX:
+        encontrados["autodx"] = ult.to_pydatetime()
+
+    # Redmine: solo cada 15 min y solo de día. Entre revisiones se conserva lo
+    # último que se vio, para no "curar" el problema por no haberlo mirado.
+    previo = estado.get("frescura", {})
+    revisado = previo.get("redmine_revisado")
+    toca = (not revisado or ahora - dt.datetime.fromisoformat(revisado) >= CADA_CUANTO_REDMINE)
+    if toca and 7 <= ahora.hour < 20:
+        try:
+            d = redash.consultar_sql(
+                "SELECT MAX(issue_created_at) AS ult FROM silver_redmine_public.issues",
+                _entero("REDASH_FUENTE_REDMINE", 21), timeout_seg=120)
+            ult_tk = (pd.to_datetime(d["ult"].iloc[0], format="ISO8601")
+                      + pd.Timedelta(hours=analisis.horas_a_local())).to_pydatetime()
+            previo["redmine_ult"] = ult_tk.isoformat()
+            previo["redmine_revisado"] = ahora.isoformat()
+        except Exception as e:
+            print(f"  (no pude revisar la frescura de Redmine: {type(e).__name__}: {e})")
+    if previo.get("redmine_ult") and 7 <= ahora.hour < 20:
+        ult_tk = dt.datetime.fromisoformat(previo["redmine_ult"])
+        if ahora - ult_tk > FRESCURA_REDMINE:
+            encontrados["redmine"] = ult_tk
+    estado["frescura"] = previo
+    return encontrados
+
+
+def vigilar_frescura(serie: pd.Series, destinos: list[str], args) -> None:
+    """Avisa (una vez) cuando un dato se atrasa y cuando se normaliza."""
+    estado = estado_leer()
+    activos = estado.get("frescura_avisados", {})
+    ahora_mal = _problemas_de_frescura(serie, estado)
+    ahora = _ahora_local()
+
+    mensajes = []
+    for clave, ult in ahora_mal.items():
+        if clave in activos:
+            continue
+        titulo, cuerpo = PROBLEMAS[clave]
+        h = _horas_txt(ahora - ult)
+        mensajes.append((clave, True, f"⚠️ {titulo.format(h=h)}",
+                         cuerpo.format(ult=f"{ult:%d/%m %H:%M}", h=h)))
+    for clave in list(activos):
+        if clave not in ahora_mal:
+            que = {"autodx": "Volvieron a llegar autodiagnósticos",
+                   "redmine": "La copia de Redmine volvió a actualizarse"}[clave]
+            mensajes.append((clave, False, f"✅ {que}",
+                             f"{que}. El problema se avisó el {activos[clave]} y "
+                             f"quedó resuelto a las {ahora:%H:%M}."))
+
+    for clave, empieza, asunto_txt, cuerpo in mensajes:
+        print(f"\nFRESCURA: {asunto_txt}")
+        entregado = args.prueba
+        if not args.prueba:
+            if hay_chat():
+                try:
+                    enviar_chat(f"*{asunto_txt}*\n\n{cuerpo}")
+                    entregado = True
+                except Exception as e:
+                    print(f"  ERROR publicando en Chat: {type(e).__name__}: {e}")
+            if puede_enviar() and destinos:
+                try:
+                    html = (f'<div style="font-family:Arial,sans-serif;font-size:14px">'
+                            f'<p><b>{asunto_txt}</b></p><p>{cuerpo}</p></div>')
+                    enviar(asunto_txt, html, cuerpo, destinos)
+                    entregado = True
+                except Exception as e:
+                    print(f"  ERROR enviando el correo: {type(e).__name__}: {e}")
+        if entregado:
+            if empieza:
+                activos[clave] = f"{ahora:%d/%m %H:%M}"
+            else:
+                activos.pop(clave, None)
+
+    estado["frescura_avisados"] = activos
+    if not args.prueba:
+        try:
+            ARCHIVO_ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+        except Exception as e:
+            print(f"  (no pude guardar la vigilancia de frescura: {e})")
 
 
 # --- Resumen de lo que está pasando ------------------------------------------
@@ -1153,6 +1271,11 @@ def main(argv=None) -> int:
     atraso = atraso_del_dato(serie)
     print(f"Último autodiagnóstico registrado: {serie.max():%Y-%m-%d %H:%M} "
           f"(hace {atraso})")
+
+    if not forzado and completo is False:
+        # Solo con la lectura en vivo: con el plan B el atraso sería del propio
+        # plan B, no de los datos.
+        vigilar_frescura(serie, destinos, args)
 
     estado = {} if args.ignorar_estado else estado_leer()
     avisadas = avisadas_de(estado)

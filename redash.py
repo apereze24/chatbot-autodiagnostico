@@ -237,6 +237,12 @@ def obtener_datos(refrescar: bool = False, timeout_seg: int = 120,
             print(f"No pude traer los tickets de Redmine: {type(e).__name__}: {e}")
             tk = pd.DataFrame()
         runs = _cruzar_tickets(runs, tk)
+        # Las llaves del cruce se quitan: redmine_issue_id falta en ~2/3 de los
+        # casos aunque el ticket exista, y la IA lo usaba para contar el "limbo"
+        # (respondía ~700 en vez de ~145). ticket_ref y ticket_verificacion ya
+        # dicen lo correcto.
+        runs = runs.drop(columns=["redmine_issue_id", "ticket_ref_contexto", "odoo_ticket_id"],
+                         errors="ignore")
     return _normalizar(runs)
 
 
