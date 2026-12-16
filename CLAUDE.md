@@ -30,7 +30,7 @@ y gráficos. Usuario (aperez@fibrazo.com) **no técnico** → explicar simple, p
    - `ticket_verificacion` (solo `TICKET_CREATED`): Ticket creado / **Sin ticket
      en Redmine** (= "limbo": se le dijo al cliente que había ticket y no existe)
      / Por confirmar (más nuevo que el último ticket que llegó a la copia) /
-     Ticket en Odoo (no verificable) (antes de `INICIO_REDMINE` = 21-sep-2026,
+     Ticket en Odoo (no verificable) (antes de `INICIO_REDMINE` = 3-sep-2026, o con `odoo_ticket_id`,
      cuando los tickets iban a Odoo).
    - Medido 16-dic-2026: 146 casos en el limbo en 21 días (~7/día), casi todos
      portal y con falla `CPE_GPON_POWER_LOW` / `CPE_OFFLINE`. Es un fallo del
@@ -234,7 +234,7 @@ Ciudad. Botón "Actualizar". Se detectan por nombre de columna automáticamente
 - Resultado del proceso (status del run): finished→Completado, failed→Fallido,
   canceled→Escalado (=generó ticket). Estados ampliados en el tablero real:
   Creado, En curso, Demorado, Finalizado, Fallido, Cancelado, Pausado, Error.
-- Si escala, el ticket vive en **Redmine** desde el 21-sep-2026 (antes en Odoo,
+- Si escala, el ticket vive en **Redmine** desde el 3-sep-2026 (antes en Odoo,
   ya no conectado). Proyecto `AUT` = tickets del autodiagnóstico. Estados:
   Nuevo / En curso / Cerrado (resuelto) / Cancelado. Equipo: NOC, Instalaciones y
   Mantenimiento (=OPS), Customer Experience (CX), Planta externa. NET Operations

@@ -125,9 +125,10 @@ def _qid_tickets() -> str:
 
 # Ventana para dar por "creado" un ticket AUT del mismo cliente cuando el
 # autodiagnóstico no guardó el número: el ticket aparece ~1 minuto después.
-# Desde esta semana ningún autodiagnóstico guarda ticket de Odoo: todos van a
-# Redmine (la semana del 14-sep fue mixta). UTC, como las fechas crudas.
-INICIO_REDMINE = pd.Timestamp("2026-09-21 05:00")
+# Migración de Odoo a Redmine: 3-sep-2026 (confirmado por negocio; en los datos,
+# los casos sin ticket saltan de ~10 a ~40 diarios ese día). Hasta el 16-sep
+# algunos todavía guardan número de Odoo: esos sí tuvieron ticket. UTC.
+INICIO_REDMINE = pd.Timestamp("2026-09-03 05:00")
 _TICKET_ANTES = pd.Timedelta(minutes=30)
 _TICKET_DESPUES = pd.Timedelta(hours=24)
 
@@ -207,9 +208,12 @@ def _cruzar_tickets(runs: pd.DataFrame, tk: pd.DataFrame) -> pd.DataFrame:
     runs.loc[es_tc & con, "ticket_verificacion"] = "Ticket creado"
     runs.loc[es_tc & ~con, "ticket_verificacion"] = "Sin ticket en Redmine"
     runs.loc[es_tc & ~con & (creado > corte), "ticket_verificacion"] = "Por confirmar"
-    # Antes de la migración, los tickets se creaban en Odoo y no se pueden
-    # verificar aquí: no es que falten.
-    runs.loc[es_tc & ~con & (creado < INICIO_REDMINE), "ticket_verificacion"] = \
+    # Los tickets de Odoo no se pueden verificar aquí (ya no está conectado):
+    # antes de la migración se asume que existen, y después solo si el
+    # autodiagnóstico guardó su número.
+    con_odoo = (runs["odoo_ticket_id"].notna() if "odoo_ticket_id" in runs.columns
+                else pd.Series(False, index=runs.index))
+    runs.loc[es_tc & ~con & ((creado < INICIO_REDMINE) | con_odoo), "ticket_verificacion"] = \
         "Ticket en Odoo (no verificable)"
     return runs
 

@@ -23,6 +23,8 @@ WITH runs AS (
          r.data->'context'->>'phone'                    AS telefono_contacto,
          -- Ticket que CREÓ el autodiagnóstico (ej. AUT0009546)
          r.data->>'redmine_issue_id'                    AS redmine_issue_id,
+         -- Ticket de Odoo (sistema anterior; algunos hasta mediados de sep-2026)
+         r.data->>'odoo_ticket_id'                      AS odoo_ticket_id,
          -- Ticket que ya existía y por el que se BLOQUEÓ (ej. INC0123456)
          COALESCE(r.data->'context'->>'ticket_ref',
                   r.data->'context'->>'redmine_ticket_id') AS ticket_ref_contexto
@@ -49,7 +51,7 @@ SELECT r.id, r.client_id, c.full_name AS client_name, c.gaiia_id,
        EXTRACT(epoch FROM r.finished_at - r.started_at)::integer AS duration_seconds,
        r.final_outcome, r.repetido_por_limite, r.telefono_contacto,
        f.failure_reason, f.failed_step, r.ticket_source,
-       r.redmine_issue_id, r.ticket_ref_contexto
+       r.redmine_issue_id, r.odoo_ticket_id, r.ticket_ref_contexto
 FROM runs r
 LEFT JOIN sysbrazo.clients c ON c.id = r.client_id
 LEFT JOIN ciudad ca         ON ca.client_id = r.client_id

@@ -156,12 +156,14 @@ PISTAS_COLUMNAS = {
                            "se creó ticket pero no existe (casos en el limbo); "
                            "'Por confirmar' = muy reciente, Redmine aún no se "
                            "actualiza; 'Ticket en Odoo (no verificable)' = antes "
-                           "del 21-sep-2026, cuando los tickets iban a Odoo.",
+                           "del 3-sep-2026 (o con número de Odoo), cuando los tickets iban a Odoo.",
     "redmine_issue_id": "número del ticket que el autodiagnóstico dice haber creado "
                         "(muchas veces viene vacío aunque el ticket exista; para "
                         "saber si hay ticket usar ticket_ref o ticket_verificacion).",
     "ticket_ref_contexto": "ticket que ya existía y por el que se bloqueó el "
                            "autodiagnóstico.",
+    "odoo_ticket_id": "número del ticket en Odoo, el sistema anterior a Redmine "
+                      "(hasta sep-2026).",
     "ticket_team": "equipo/área del ticket (el de cierre si ya cerró; si no, el de "
                    "soporte). Ej. NOC, Instalaciones y Mantenimiento, Customer "
                    "Experience (CX), Planta externa.",

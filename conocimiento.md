@@ -77,7 +77,7 @@ autodiagnósticos anteriores lo tienen vacío. Al analizarlo, excluir los vacío
 
 ## El ticket (cuando el autodiagnóstico escala)
 
-Los tickets viven en **Redmine** desde el 21 de septiembre de 2026 (antes, en
+Los tickets viven en **Redmine** desde el 3 de septiembre de 2026 (antes, en
 Odoo, que ya no está conectado). El número tiene la forma `AUT0009546`: los
 **AUT** los crea el autodiagnóstico; los `INC`, `IMS`, `LOS`, `TRS`… son casos
 que el cliente ya tenía abiertos y por los que el autodiagnóstico se bloqueó.
@@ -90,7 +90,7 @@ que el cliente ya tenía abiertos y por los que el autodiagnóstico se bloqueó.
   - `Sin ticket en Redmine`: al cliente se le dijo que se creó un ticket, pero
     no existe. **Son los casos "en el limbo"**: nadie los va a atender.
   - `Por confirmar`: muy recientes; Redmine todavía no se ha actualizado.
-  - `Ticket en Odoo (no verificable)`: anteriores al 21-sep-2026.
+  - `Ticket en Odoo (no verificable)`: anteriores al 3-sep-2026, o que guardaron número de Odoo.
 - `ticket_team` — equipo que lo atiende: `NOC`, `Instalaciones y Mantenimiento`
   (equivale a OPS / operaciones de campo), `Customer Experience (CX)`,
   `Planta externa`, `NET Operations`.
